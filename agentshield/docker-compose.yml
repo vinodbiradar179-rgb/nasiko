@@ -1,0 +1,42 @@
+version: '3.8'
+
+services:
+  agentshield-redis:
+    image: redis:7-alpine
+    container_name: agentshield-redis
+    ports:
+      - "6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  agentshield-backend:
+    build: ./backend
+    container_name: agentshield-backend
+    ports:
+      - "8005:8000"
+    environment:
+      - REDIS_URL=redis://agentshield-redis:6379/0
+    depends_on:
+      agentshield-redis:
+        condition: service_healthy
+
+  agentshield-worker:
+    build: ./backend
+    container_name: agentshield-worker
+    command: celery -A task_queue.celery_app worker --loglevel=info
+    environment:
+      - REDIS_URL=redis://agentshield-redis:6379/0
+    depends_on:
+      agentshield-redis:
+        condition: service_healthy
+
+  agentshield-frontend:
+    build: ./frontend
+    container_name: agentshield-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - agentshield-backend
